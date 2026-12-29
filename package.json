@@ -1,0 +1,17 @@
+{
+  "name": "agent-studio",
+  "version": "1.0.8",
+  "private": false,
+  "description": "Event-Driven Agent Builder, MQTT Trigger Bus, Autonomous Workflows & Cadence Metrics",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/verify.test.js"
+  },
+  "dependencies": {},
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tekjanson/pocket-cloud-agent-studio.git"
+  }
+}

@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#050811" />
+  <title>Agent Studio · Pocket Cloud</title>
+  <link rel="stylesheet" href="./shared-ui/tokens.css" />
+  <link rel="stylesheet" href="./shared-ui/motion.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-bar">
+    <div class="app-brand">
+      <span class="app-badge" aria-hidden="true">AS</span>
+      <div>
+        <h1>Agent Studio</h1>
+        <p class="app-sub">Event-Driven Agent Builder · MQTT Trigger Bus · Cadence Metrics</p>
+      </div>
+    </div>
+    <div class="app-bar-actions">
+      <span id="mqttBadge" class="pc-pill">MQTT &hellip;</span>
+      <span id="agyBadge" class="pc-pill">AGY &hellip;</span>
+      <button id="pauseToggleBtn" type="button" class="pc-btn btn-danger-outline">Pause All</button>
+      <a class="pc-btn" href="/">Pocket Cloud &nearr;</a>
+    </div>
+  </header>
+
+  <nav class="tab-bar" aria-label="Agent Studio Sections">
+    <button type="button" class="tab-btn active" data-tab="overview">Overview &amp; Flow</button>
+    <button type="button" class="tab-btn" data-tab="chrono">Chrono Graph</button>
+    <button type="button" class="tab-btn" data-tab="triggers">Triggers</button>
+    <button type="button" class="tab-btn" data-tab="agents">Agents</button>
+    <button type="button" class="tab-btn" data-tab="bus">MQTT Bus &amp; Runs</button>
+    <button type="button" class="tab-btn" data-tab="metrics">Cadence Metrics</button>
+  </nav>
+
+  <main class="app-main">
+    <div id="toastBar" class="toast-bar hidden" role="status" aria-live="polite"></div>
+
+    <!-- TAB: OVERVIEW & FLOW -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid" id="overviewKpis"></div>
+
+      <section class="pc-card panel-card">
+        <div class="panel-head">
+          <h2>Live Pipeline Flow</h2>
+          <span class="muted small">Triggers &rarr; MQTT Broker &rarr; Agents &rarr; Metrics</span>
+        </div>
+        <div class="flow-board" id="flowBoard"></div>
+      </section>
+
+      <section class="pc-card panel-card">
+        <div class="panel-head">
+          <h2>Blueprint Packs</h2>
+          <div class="inline-controls">
+            <label for="bpAccountId" class="small muted">YouTube Account</label>
+            <input id="bpAccountId" type="text" value="slopaioftheday" placeholder="slopaioftheday" class="input-sm" />
+            <label class="checkbox-label small" for="bpEnableNow">
+              <input id="bpEnableNow" type="checkbox" aria-label="Enable blueprint immediately" />
+              Enable immediately
+            </label>
+          </div>
+        </div>
+        <div id="blueprintsGrid" class="blueprint-grid"></div>
+      </section>
+
+      <section class="pc-card panel-card">
+        <div class="panel-head">
+          <h2>Recent Agent Runs</h2>
+          <button type="button" class="pc-btn btn-sm" id="jumpToBusBtn">View All &rarr;</button>
+        </div>
+        <div id="overviewRecentRuns" class="list-stack"></div>
+      </section>
+    </section>
+
+    <!-- TAB: CHRONO GRAPH -->
+    <section id="tab-chrono" class="tab-panel">
+      <section class="pc-card panel-card">
+        <div class="chrono-toolbar">
+          <div class="chrono-filter-group">
+            <label for="chronoScope" class="small muted">Scope</label>
+            <select id="chronoScope">
+              <option value="autonomous">Autonomous AI</option>
+              <option value="all">All AI + Chats</option>
+            </select>
+            <label for="chronoWindow" class="small muted">Window</label>
+            <select id="chronoWindow">
+              <option value="1">24h</option>
+              <option value="7">7d</option>
+              <option value="30" selected>30d</option>
+              <option value="0">All time</option>
+            </select>
+            <label for="chronoSeries" class="small muted">Series</label>
+            <select id="chronoSeries">
+              <option value="all">All series</option>
+            </select>
+            <label for="chronoSearch" class="sr-only">Search chrono graph</label>
+            <input id="chronoSearch" type="search" class="input-sm" placeholder="Filter runs, entities, topics..." aria-label="Filter chronological graph" />
+          </div>
+          <div class="chrono-actions">
+            <button type="button" class="pc-btn btn-sm btn-primary" id="chronoSyncBtn">&#x21BB; Sync Graph</button>
+            <a class="pc-btn btn-sm" href="/knowledge-graph/">Systems KG &nearr;</a>
+          </div>
+        </div>
+        <div class="chrono-layer-bar" role="group" aria-label="Time Link Layers">
+          <span class="small muted">Layers:</span>
+          <button type="button" class="layer-chip active" data-chrono-layer="self"><i class="leg-dot leg-self"></i>Self Chain</button>
+          <button type="button" class="layer-chip active" data-chrono-layer="causal"><i class="leg-dot leg-causal"></i>Causal</button>
+          <button type="button" class="layer-chip active" data-chrono-layer="repeats"><i class="leg-dot leg-repeats"></i>Repeats</button>
+          <button type="button" class="layer-chip active" data-chrono-layer="echo"><i class="leg-dot leg-echo"></i>Cross-Time Echo</button>
+          <button type="button" class="layer-chip active" data-chrono-layer="manual"><i class="leg-dot leg-manual"></i>Manual Links</button>
+        </div>
+      </section>
+
+      <div class="kpi-grid" id="chronoKpis"></div>
+
+      <section class="pc-card panel-card">
+        <div class="panel-head">
+          <h2>Time-Arc Swimlane Graph</h2>
+          <div class="inline-controls">
+            <span id="chronoPickBanner" class="pc-pill badge-ok hidden">Click a target node on canvas&hellip;</span>
+            <span id="chronoActiveEntityPill" class="pc-pill hidden"></span>
+            <button type="button" class="pc-btn btn-sm" id="chronoClearThreadBtn">Clear Thread</button>
+            <button type="button" class="pc-btn btn-sm" id="chronoFitBtn">Fit</button>
+          </div>
+        </div>
+        <div class="chrono-canvas-stage" id="chronoCanvasStage">
+          <canvas id="chronoCanvas" aria-label="Chronological AI Knowledge Graph Swimlane Canvas"></canvas>
+          <div id="chronoTooltip" class="chrono-tooltip hidden"></div>
+        </div>
+        <div class="chrono-entities-wrap">
+          <span class="small muted">Cross-Time Entities:</span>
+          <div id="chronoEntitiesBar" class="chrono-entities-bar"></div>
+        </div>
+      </section>
+
+      <div class="two-col">
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2>Chronological Catch-Up Stream</h2>
+            <span id="chronoStreamCount" class="pc-pill">0</span>
+          </div>
+          <div id="chronoTimelineList" class="chrono-stream scroll-pane"></div>
+        </section>
+
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2>Time Inspector &amp; Draw Link Through Time</h2>
+          </div>
+          <div id="chronoInspectorBody" class="chrono-inspector">
+            <p class="muted small">Select any node on the swimlane canvas or catch-up stream to trace its self-continuity chain, metric deltas, causal handoffs, cross-time echoes, and draw custom links across time.</p>
+          </div>
+
+          <form id="chronoLinkForm" class="form-stack chrono-link-form">
+            <h3>Draw Link Through Time</h3>
+            <input type="hidden" id="chronoLinkFrom" />
+            <div class="field-row">
+              <label for="chronoLinkFromLabel">From Node</label>
+              <input id="chronoLinkFromLabel" type="text" readonly placeholder="Select a node first" />
+            </div>
+            <div class="field-row">
+              <label for="chronoLinkTo">To Node (across time)</label>
+              <div class="chrono-pick-row">
+                <input id="chronoLinkTo" type="text" list="chronoNodesDatalist" placeholder="Node ID or pick on canvas..." required />
+                <button type="button" class="pc-btn btn-sm" id="chronoPickTargetBtn">Pick on Canvas</button>
+              </div>
+              <datalist id="chronoNodesDatalist"></datalist>
+            </div>
+            <div class="field-grid-2">
+              <div class="field-row">
+                <label for="chronoLinkType">Link Type</label>
+                <select id="chronoLinkType">
+                  <option value="CONTINUES">CONTINUES</option>
+                  <option value="CAUSED_BY">CAUSED_BY</option>
+                  <option value="SUPERSEDES">SUPERSEDES</option>
+                  <option value="REVISITS">REVISITS</option>
+                  <option value="CONTRADICTS">CONTRADICTS</option>
+                  <option value="RELATES_TO">RELATES_TO</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <label for="chronoLinkNote">Note</label>
+                <input id="chronoLinkNote" type="text" placeholder="Why these points link across time..." />
+              </div>
+            </div>
+            <div class="form-footer">
+              <span class="small muted">Persists across syncs</span>
+              <button type="submit" class="pc-btn btn-primary">Link Across Time</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB: TRIGGERS -->
+    <section id="tab-triggers" class="tab-panel">
+      <div class="two-col">
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2 id="triggerFormTitle">Create Trigger</h2>
+            <button type="button" class="pc-btn btn-sm" id="triggerResetBtn">New</button>
+          </div>
+          <form id="triggerForm" class="form-stack">
+            <input type="hidden" id="trgEditId" />
+            <div class="field-row">
+              <label for="trgId">ID (slug)</label>
+              <input id="trgId" type="text" placeholder="my-hourly-watcher" />
+            </div>
+            <div class="field-row">
+              <label for="trgName">Name</label>
+              <input id="trgName" type="text" required placeholder="Hourly YouTube Comment Watcher" />
+            </div>
+            <div class="field-row">
+              <label for="trgDescription">Description</label>
+              <input id="trgDescription" type="text" placeholder="What event does this emit?" />
+            </div>
+            <div class="field-grid-2">
+              <div class="field-row">
+                <label for="trgKind">Trigger Kind</label>
+                <select id="trgKind">
+                  <option value="schedule">schedule (interval / cron)</option>
+                  <option value="http-poll">http-poll (JSON watcher)</option>
+                  <option value="webhook">webhook (HTTP POST)</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <label for="trgMqttTopic">MQTT Topic</label>
+                <input id="trgMqttTopic" type="text" placeholder="pocketcloud/v1/triggers/custom/tick" />
+              </div>
+            </div>
+
+            <div id="trgScheduleFields" class="sub-fields">
+              <div class="field-grid-2">
+                <div class="field-row">
+                  <label for="trgIntervalSec">Interval (seconds)</label>
+                  <input id="trgIntervalSec" type="number" min="5" value="3600" />
+                </div>
+                <div class="field-row">
+                  <label for="trgCron">Cron (optional, 5-field)</label>
+                  <input id="trgCron" type="text" placeholder="0 * * * *" />
+                </div>
+              </div>
+              <div class="field-row">
+                <label for="trgPayloadJson">Payload JSON</label>
+                <textarea id="trgPayloadJson" rows="3" placeholder='{"channel":"slop-ai"}'></textarea>
+              </div>
+            </div>
+
+            <div id="trgHttpFields" class="sub-fields hidden">
+              <div class="field-grid-2">
+                <div class="field-row">
+                  <label for="trgPollUrl">Poll URL</label>
+                  <input id="trgPollUrl" type="url" placeholder="http://127.0.0.1:4700/video-studio/api/youtube/comments?unrepliedOnly=1" />
+                </div>
+                <div class="field-row">
+                  <label for="trgPollInterval">Poll Interval (sec)</label>
+                  <input id="trgPollInterval" type="number" min="5" value="3600" />
+                </div>
+              </div>
+              <div class="field-grid-2">
+                <div class="field-row">
+                  <label for="trgEmitMode">Emit Mode</label>
+                  <select id="trgEmitMode">
+                    <option value="on-new-items">on-new-items</option>
+                    <option value="on-change">on-change</option>
+                    <option value="always">always</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <label for="trgItemsPath">Items Path</label>
+                  <input id="trgItemsPath" type="text" placeholder="items" />
+                </div>
+              </div>
+              <div class="field-grid-2">
+                <div class="field-row">
+                  <label for="trgItemKeyPath">Item Key Path</label>
+                  <input id="trgItemKeyPath" type="text" placeholder="commentId" />
+                </div>
+                <div class="field-row">
+                  <label for="trgFingerprintPath">Fingerprint Path</label>
+                  <input id="trgFingerprintPath" type="text" placeholder="data.version" />
+                </div>
+              </div>
+            </div>
+
+            <div id="trgWebhookFields" class="sub-fields hidden">
+              <div class="field-grid-2">
+                <div class="field-row">
+                  <label for="trgHookId">Hook ID</label>
+                  <input id="trgHookId" type="text" placeholder="yt-event" />
+                </div>
+                <div class="field-row">
+                  <label for="trgHookSecret">Secret (optional)</label>
+                  <input id="trgHookSecret" type="text" placeholder="Leave blank for LAN open" />
+                </div>
+              </div>
+            </div>
+
+            <div class="form-footer">
+              <label class="checkbox-label" for="trgEnabled">
+                <input id="trgEnabled" type="checkbox" aria-label="Trigger enabled" checked />
+                Enabled
+              </label>
+              <button type="submit" class="pc-btn btn-primary">Save Trigger</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2>Configured Triggers</h2>
+            <span id="triggerCountBadge" class="pc-pill">0</span>
+          </div>
+          <div id="triggersList" class="list-stack"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB: AGENTS -->
+    <section id="tab-agents" class="tab-panel">
+      <div class="two-col">
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2 id="agentFormTitle">Create Agent</h2>
+            <button type="button" class="pc-btn btn-sm" id="agentResetBtn">New</button>
+          </div>
+          <form id="agentForm" class="form-stack">
+            <input type="hidden" id="agtEditId" />
+            <div class="field-grid-2">
+              <div class="field-row">
+                <label for="agtId">ID (slug)</label>
+                <input id="agtId" type="text" placeholder="slop-comment-responder" />
+              </div>
+              <div class="field-row">
+                <label for="agtName">Name</label>
+                <input id="agtName" type="text" required placeholder="Comment Responder Agent" />
+              </div>
+            </div>
+            <div class="field-row">
+              <label for="agtDescription">Description</label>
+              <input id="agtDescription" type="text" placeholder="Subscribes to MQTT event and acts autonomously" />
+            </div>
+            <div class="field-grid-2">
+              <div class="field-row">
+                <label for="agtTopic">Subscribed MQTT Topic</label>
+                <input id="agtTopic" type="text" required placeholder="pocketcloud/v1/triggers/slop-ai/yt-comment" />
+              </div>
+              <div class="field-row">
+                <label for="agtFilterJson">Filter JSON (optional)</label>
+                <input id="agtFilterJson" type="text" placeholder='{"path":"data.kind","op":"eq","value":"comment"}' />
+              </div>
+            </div>
+
+            <div class="field-grid-3">
+              <div class="field-row">
+                <label for="agtCooldownSec">Cooldown (s)</label>
+                <input id="agtCooldownSec" type="number" min="0" value="60" />
+              </div>
+              <div class="field-row">
+                <label for="agtMaxPerHour">Max / Hour</label>
+                <input id="agtMaxPerHour" type="number" min="0" value="10" />
+              </div>
+              <div class="field-row">
+                <label for="agtMaxPerDay">Max / Day</label>
+                <input id="agtMaxPerDay" type="number" min="0" value="50" />
+              </div>
+            </div>
+            <div class="field-row">
+              <label for="agtDedupeKey">Dedupe Key Template (optional)</label>
+              <input id="agtDedupeKey" type="text" placeholder="{{data.commentId}}" />
+            </div>
+
+            <div class="field-row">
+              <label for="agtActionKind">Action Kind</label>
+              <select id="agtActionKind">
+                <option value="agy">agy (Headless AI Agent)</option>
+                <option value="http">http (REST Call)</option>
+                <option value="mqtt">mqtt (Republish / Chain)</option>
+                <option value="pipeline">pipeline (Multi-Step JSON)</option>
+              </select>
+            </div>
+
+            <div id="agtAgyFields" class="sub-fields">
+              <div class="field-grid-3">
+                <div class="field-row">
+                  <label for="agtHarness">Harness</label>
+                  <select id="agtHarness"><option value="">Default</option></select>
+                </div>
+                <div class="field-row">
+                  <label for="agtModel">Model</label>
+                  <select id="agtModel"><option value="">Default</option></select>
+                </div>
+                <div class="field-row">
+                  <label for="agtWorkspace">Workspace</label>
+                  <select id="agtWorkspace"><option value="pocket-cloud">pocket-cloud</option></select>
+                </div>
+              </div>
+              <div class="field-row">
+                <label for="agtPrompt">Prompt Template</label>
+                <textarea id="agtPrompt" rows="5" placeholder="Event {{topic}} arrived with data: {{data}}"></textarea>
+                <div class="chip-bar">
+                  <button type="button" class="var-chip" data-insert="{{topic}}">{{topic}}</button>
+                  <button type="button" class="var-chip" data-insert="{{data}}">{{data}}</button>
+                  <button type="button" class="var-chip" data-insert="{{memory}}">{{memory}}</button>
+                  <button type="button" class="var-chip" data-insert="METRICS_JSON: {&quot;runs&quot;: 1}">METRICS_JSON</button>
+                  <button type="button" class="var-chip" data-insert="MEMORY_JSON: {&quot;note&quot;: &quot;&quot;}">MEMORY_JSON</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="agtJsonActionFields" class="sub-fields hidden">
+              <div class="field-row">
+                <label for="agtActionJson">Action Configuration JSON</label>
+                <textarea id="agtActionJson" rows="6" placeholder='{"method":"POST","url":"http://127.0.0.1:4700/video-studio/api/workbench/sync","body":{}}'></textarea>
+              </div>
+            </div>
+
+            <div class="field-grid-2">
+              <div class="field-row">
+                <label for="agtChainTopic">Emit On Complete Topic</label>
+                <input id="agtChainTopic" type="text" placeholder="pocketcloud/v1/agents/my-agent/completed" />
+              </div>
+              <div class="field-row">
+                <label for="agtMetricChannel">Metrics Channel</label>
+                <input id="agtMetricChannel" type="text" placeholder="slop-ai" />
+              </div>
+            </div>
+
+            <div class="field-row">
+              <label for="agtMemoryJson">Persistent Memory JSON</label>
+              <textarea id="agtMemoryJson" rows="3" placeholder="{}"></textarea>
+            </div>
+
+            <div class="form-footer">
+              <label class="checkbox-label" for="agtEnabled">
+                <input id="agtEnabled" type="checkbox" aria-label="Agent enabled" checked />
+                Enabled
+              </label>
+              <button type="submit" class="pc-btn btn-primary">Save Agent</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2>Configured Agents</h2>
+            <span id="agentCountBadge" class="pc-pill">0</span>
+          </div>
+          <div id="agentsList" class="list-stack"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB: MQTT BUS & RUNS -->
+    <section id="tab-bus" class="tab-panel">
+      <section class="pc-card panel-card">
+        <div class="panel-head">
+          <h2>Publish Test Event to MQTT Bus</h2>
+        </div>
+        <form id="publishForm" class="publish-grid">
+          <div class="field-row">
+            <label for="pubTopic">Topic</label>
+            <input id="pubTopic" type="text" required placeholder="pocketcloud/v1/triggers/slop-ai/yt-comment" />
+          </div>
+          <div class="field-row">
+            <label for="pubPayload">JSON Payload</label>
+            <input id="pubPayload" type="text" value='{"test":true,"videoTitle":"Demo Short","text":"Awesome video!"}' />
+          </div>
+          <button type="submit" class="pc-btn btn-primary">Publish Event</button>
+        </form>
+      </section>
+
+      <div class="two-col">
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2>Live MQTT Event Log</h2>
+            <button type="button" class="pc-btn btn-sm" id="refreshBusBtn">Refresh</button>
+          </div>
+          <div id="eventsList" class="list-stack scroll-pane"></div>
+        </section>
+
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2>Agent Run History</h2>
+            <button type="button" class="pc-btn btn-sm" id="refreshRunsBtn">Refresh</button>
+          </div>
+          <div id="runsList" class="list-stack scroll-pane"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB: CADENCE METRICS -->
+    <section id="tab-metrics" class="tab-panel">
+      <section class="pc-card panel-card">
+        <div class="panel-head">
+          <h2>Cadence Check-In Metrics</h2>
+          <div class="inline-controls">
+            <label for="metChannelFilter" class="small muted">Channel</label>
+            <select id="metChannelFilter">
+              <option value="all">all</option>
+            </select>
+            <label for="metWindowFilter" class="small muted">Window</label>
+            <select id="metWindowFilter">
+              <option value="24">24h</option>
+              <option value="168" selected>7d</option>
+              <option value="720">30d</option>
+              <option value="0">All time</option>
+            </select>
+            <button type="button" class="pc-btn btn-sm" id="refreshMetricsBtn">Refresh</button>
+          </div>
+        </div>
+        <div id="metricsKpiGrid" class="kpi-grid"></div>
+        <div id="metricsCharts" class="charts-grid"></div>
+      </section>
+
+      <div class="two-col">
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2>Record Manual Snapshot</h2>
+          </div>
+          <form id="manualMetricForm" class="form-stack">
+            <div class="field-grid-2">
+              <div class="field-row">
+                <label for="manMetChannel">Channel</label>
+                <input id="manMetChannel" type="text" value="slop-ai" required />
+              </div>
+              <div class="field-row">
+                <label for="manMetSummary">Summary</label>
+                <input id="manMetSummary" type="text" placeholder="Weekly check-in" />
+              </div>
+            </div>
+            <div class="field-row">
+              <label for="manMetKpis">KPIs JSON</label>
+              <textarea id="manMetKpis" rows="3">{"views": 1200, "subscribersGained": 15}</textarea>
+            </div>
+            <button type="submit" class="pc-btn btn-primary">Record Snapshot</button>
+          </form>
+        </section>
+
+        <section class="pc-card panel-card">
+          <div class="panel-head">
+            <h2>Recent Snapshots</h2>
+          </div>
+          <div id="metricsTableWrap" class="scroll-pane"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script src="./shared-ui/dom.js"></script>
+  <script src="./chrono.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
