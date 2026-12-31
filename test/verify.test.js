@@ -387,7 +387,7 @@ test("blueprint installer: slop-ai-channel-pack installs 5 triggers + 6 MQTT-cha
     assert.equal(listRes.ok, true);
     const slopBp = listRes.blueprints.find((b) => b.id === "slop-ai-channel-pack");
     assert.ok(slopBp);
-    assert.equal(slopBp.statsLabel, "5 triggers · 6 agents");
+    assert.equal(slopBp.statsLabel, "6 triggers · 7 agents");
 
     const inst1 = await fetch(`${base}/api/blueprints/slop-ai-channel-pack/install`, {
       method: "POST",
@@ -395,8 +395,8 @@ test("blueprint installer: slop-ai-channel-pack installs 5 triggers + 6 MQTT-cha
       body: JSON.stringify({ accountId: "slopaioftheday" }),
     }).then((r) => r.json());
     assert.equal(inst1.ok, true);
-    assert.equal(inst1.triggers.length, 5);
-    assert.equal(inst1.agents.length, 6);
+    assert.equal(inst1.triggers.length, 6);
+    assert.equal(inst1.agents.length, 7);
     assert.ok(inst1.triggers.every((t) => t.enabled === false));
     assert.ok(inst1.agents.every((a) => a.enabled === false));
     const optimizer = inst1.agents.find((a) => a.id === "slop-strategy-optimizer");
@@ -433,6 +433,18 @@ test("blueprint installer: slop-ai-channel-pack installs 5 triggers + 6 MQTT-cha
     assert.ok(overseerAgent);
     assert.equal(overseerAgent.subscription.mqttTopic, "pocketcloud/v1/triggers/slop-ai/daily-overseer");
     assert.equal(overseerAgent.action.kind, "pipeline");
+
+    const sentinelTrg = inst1.triggers.find((t) => t.id === "slop-algo-recovery-tick");
+    assert.ok(sentinelTrg);
+    assert.equal(sentinelTrg.config.intervalSec, 14400);
+    assert.equal(sentinelTrg.mqttTopic, "pocketcloud/v1/triggers/slop-ai/algo-recovery");
+
+    const sentinelAgent = inst1.agents.find((a) => a.id === "slop-algo-recovery-sentinel");
+    assert.ok(sentinelAgent);
+    assert.equal(sentinelAgent.subscription.mqttTopic, "pocketcloud/v1/triggers/slop-ai/algo-recovery");
+    const agyStep = sentinelAgent.action.steps.find((s) => s.id === "aiStrategist");
+    assert.ok(agyStep);
+    assert.equal(agyStep.whenPath, "steps.recoveryCheck.data.needsAiIntervention");
     assert.ok(overseerAgent.action.steps.some((s) => s.id === "breakouts"));
     const lastStep = overseerAgent.action.steps[overseerAgent.action.steps.length - 1];
     assert.equal(lastStep.kind, "agy");
@@ -440,19 +452,80 @@ test("blueprint installer: slop-ai-channel-pack installs 5 triggers + 6 MQTT-cha
     assert.match(lastStep.promptTemplate, /driftAlerts/);
     assert.match(lastStep.promptTemplate, /\/api\/daily\/ideas\/optimize/);
 
-    // Re-installing is idempotent (still 5 triggers + 6 agents)
+    // Re-installing is idempotent (still 6 triggers + 7 agents)
     await fetch(`${base}/api/blueprints/slop-ai-channel-pack/install`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ accountId: "slopaioftheday" }),
     });
     const ov = await fetch(`${base}/api/overview`).then((r) => r.json());
-    assert.equal(ov.counts.triggers, 5);
-    assert.equal(ov.counts.agents, 6);
+    assert.equal(ov.counts.triggers, 6);
+    assert.equal(ov.counts.agents, 7);
     assert.equal(ov.counts.triggersEnabled, 0);
     assert.equal(ov.counts.agentsEnabled, 0);
   } finally {
     await app.stop();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("pipeline step whenPath skips AGY step when falsy and runs when truthy", async () => {
+  const { createAgentStudioStore } = require("../lib/store");
+  const { createAgentRunner } = require("../lib/agent-runner");
+  const tmp = makeTempDir("as-whenpath-");
+  let agyCalls = 0;
+  let shouldNeed = false;
+  const mockFetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/check")) {
+      const payload = { ok: true, needsAiIntervention: shouldNeed };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => payload,
+        text: async () => JSON.stringify(payload),
+      };
+    }
+    agyCalls += 1;
+    const jobPayload = { ok: true, job: { id: "j1", status: "done", response: "AI ran" } };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => jobPayload,
+      text: async () => JSON.stringify(jobPayload),
+    };
+  };
+  try {
+    const store = createAgentStudioStore({ dataDir: tmp });
+    const runner = createAgentRunner({
+      store,
+      fetchFn: mockFetch,
+      emitToBus: async () => {},
+    });
+    const agent = store.upsertAgent({
+      id: "cond-test",
+      name: "Conditional Test",
+      enabled: true,
+      action: {
+        kind: "pipeline",
+        steps: [
+          { id: "chk", kind: "http", method: "POST", url: "http://127.0.0.1:4700/check" },
+          { id: "ai", kind: "agy", whenPath: "steps.chk.data.needsAiIntervention", fireAndForget: true, promptTemplate: "Fix it" },
+        ],
+      },
+    });
+    const r1 = await runner.triggerAgentManually(agent.id, {});
+    assert.equal(r1.ok, true);
+    assert.equal(r1.run.status, "done");
+    assert.equal(agyCalls, 0);
+    assert.equal(r1.run.steps.find((s) => s.id === "ai").skipped, true);
+
+    shouldNeed = true;
+    const r2 = await runner.triggerAgentManually(agent.id, {});
+    assert.equal(r2.ok, true);
+    assert.equal(r2.run.status, "done");
+    assert.equal(agyCalls, 1);
+  } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

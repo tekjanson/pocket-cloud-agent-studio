@@ -1,7 +1,7 @@
 {
   "name": "agent-studio",
   "displayName": "Agent Studio",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Event-Driven Agent Builder, MQTT Trigger Bus, Autonomous Workflows & Cadence Metrics",
   "port": 5100,
   "basePath": "/agent-studio",
